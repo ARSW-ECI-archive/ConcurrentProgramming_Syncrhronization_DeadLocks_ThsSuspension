@@ -97,3 +97,99 @@ Sincronización y Dead-Locks.
 		-->
 
 <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/"><img alt="Creative Commons License" style="border-width:0" src="https://i.creativecommons.org/l/by-nc/4.0/88x31.png" /></a><br />Este contenido hace parte del curso Arquitecturas de Software del programa de Ingeniería de Sistemas de la Escuela Colombiana de Ingeniería, y está licenciado como <a rel="license" href="http://creativecommons.org/licenses/by-nc/4.0/">Creative Commons Attribution-NonCommercial 4.0 International License</a>.
+
+
+# RESPUESTAS AL LAB
+
+## Parte I — Productor/Consumidor
+
+### Punto 1
+
+El consumo alto de CPU se debe a que el consumidor usa espera activa: el método `run()` de `Consumer` hace un `while(true)` consultando todo el tiempo `queue.size() > 0`, sin bloquearse nunca. Como la producción es lenta, la cola casi siempre está vacía y el consumidor se pasa el tiempo gastando CPU en un bucle vacío. La clase responsable es `Consumer`.
+
+Capturas de jVisualVM:
+
+![alt text](image.png)
+
+![alt text](image-1.png)
+
+### Punto 2
+
+Se cambió la espera activa por una espera pasiva: el consumidor ahora usa `queue.take()`, que bloquea el hilo hasta que haya un elemento. Con eso el consumo de CPU baja a casi 0% y el consumidor pasa de estar siempre en RUNNABLE a quedar en WAITING esperando.
+
+```java
+int elem = queue.take();  // se bloquea si la cola está vacía
+```
+
+![alt text](image-2.png)
+
+![alt text](image-3.png)
+
+### Punto 3
+
+Se hizo que el productor produzca rápido (sin sleep) y el consumidor consuma lento (con sleep). Para respetar el límite de stock se usó una cola acotada (`LinkedBlockingQueue<>(stockLimit)`) y el productor usa `put()`, que se bloquea cuando la cola está llena. Con un límite pequeño no hay consumo alto de CPU ni errores.
+
+```java
+queue.put(dataSeed);      // se bloquea si la cola está llena
+int elem = queue.take();  // se bloquea si la cola está vacía
+Thread.sleep(1000);       // consumidor lento
+```
+
+![alt text](image-4.png)
+
+![alt text](image-5.png)
+
+## Parte II — Buscador de listas negras
+
+Antes, cada hilo revisaba todo su subconjunto y el hilo principal esperaba a que todos terminaran, así que siempre se revisaban los 80.000 servidores aunque ya se hubieran encontrado las 5 ocurrencias. Se cambió para que todos los hilos compartan un contador (`AtomicInteger`): cuando entre todos llegan a 5, la búsqueda se detiene.
+
+```java
+for (int i = startRange; i < endRange && occurrencesCount.get() < alarmCount; i++) {
+    if (skds.isInBlackListServer(i, ipaddress)) {
+        occurrencesCount.incrementAndGet();
+    }
+}
+```
+
+Con la IP `202.24.34.55` la búsqueda se detuvo tras revisar solo 8.029 de 80.000 servidores. Con una IP limpia se revisan todos, porque no se alcanza el umbral. Usar `AtomicInteger` evita condiciones de carrera sobre el contador.
+
+
+## Parte III — Highlander Simulator
+
+### Puntos 1 y 2
+
+El juego tiene N inmortales, cada uno con 100 de vida, que se atacan entre sí. Cada pelea le quita 10 puntos a uno y se los da al otro, así que la vida total de todos debería mantenerse constante: **N × 100** (300 para 3 inmortales).
+
+### Punto 3
+
+No se cumple. Con "Pause and check" el Health sum cambia (290, 310, 320...) en vez de dar siempre 300. Pasa porque el botón lee la vida mientras los demás hilos siguen peleando, y además la pelea no está sincronizada (se pierden actualizaciones).
+
+![alt text](image-6.png)
+
+![alt text](image-7.png)
+
+### Puntos 4 y 5
+
+Se implementó pausa y resume con la clase `PauseControl`: cada inmortal se suspende a sí mismo cuando se pide pausa, y el hilo principal espera a que todos estén detenidos antes de mostrar el total. Resume los vuelve a activar.
+
+![alt text](image-8.png)
+
+### Punto 6
+
+Se sincronizó la pelea tomando los locks de ambos inmortales siempre en el mismo orden (según `System.identityHashCode`), para evitar condiciones de carrera y deadlock. Con esto la suma vuelve a ser exactamente N × 100.
+
+### Puntos 7, 8 y 9
+
+No se presentaron deadlocks, así que los pasos 7 y 8 no hicieron falta. El programa funciona de forma consistente con 100 y 1000 inmortales, manteniendo el invariante.
+
+![alt text](image-9.png)
+
+![alt text](image-10.png)
+
+### Punto 10
+
+Se reemplazó la `LinkedList` por una `CopyOnWriteArrayList` para ir quitando los inmortales muertos de la lista sin sincronizarla (sincronizarla haría todo demasiado lento). Las conclusiones están en `RESPUESTAS.txt`.
+
+### Punto 11
+
+Se implementó el botón STOP: se usa un flag que los inmortales revisan en cada vuelta y, cuando se activa, terminan su ejecución.

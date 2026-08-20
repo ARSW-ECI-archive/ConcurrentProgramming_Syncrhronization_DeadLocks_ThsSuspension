@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.EventQueue;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -35,6 +36,8 @@ public class ControlFrame extends JFrame {
     private JLabel statisticsLabel;
     private JScrollPane scrollPane;
     private JTextField numOfImmortals;
+
+    private PauseControl pauseControl;
 
     /**
      * Launch the application.
@@ -88,17 +91,23 @@ public class ControlFrame extends JFrame {
         btnPauseAndCheck.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
 
-                /*
-				 * COMPLETAR
-                 */
+                if (pauseControl == null) {
+                    return;
+                }
+
+                try {
+                    // Suspend every immortal before reading their health.
+                    pauseControl.pauseAll();
+                } catch (InterruptedException ex) {
+                    ex.printStackTrace();
+                }
+
                 int sum = 0;
                 for (Immortal im : immortals) {
                     sum += im.getHealth();
                 }
 
                 statisticsLabel.setText("<html>"+immortals.toString()+"<br>Health sum:"+ sum);
-                
-                
 
             }
         });
@@ -108,10 +117,10 @@ public class ControlFrame extends JFrame {
 
         btnResume.addActionListener(new ActionListener() {
             public void actionPerformed(ActionEvent e) {
-                /**
-                 * IMPLEMENTAR
-                 */
-
+                if (pauseControl == null) {
+                    return;
+                }
+                pauseControl.resumeAll();
             }
         });
 
@@ -127,6 +136,14 @@ public class ControlFrame extends JFrame {
 
         JButton btnStop = new JButton("STOP");
         btnStop.setForeground(Color.RED);
+        btnStop.addActionListener(new ActionListener() {
+            public void actionPerformed(ActionEvent e) {
+                if (pauseControl == null) {
+                    return;
+                }
+                pauseControl.stop();
+            }
+        });
         toolBar.add(btnStop);
 
         scrollPane = new JScrollPane();
@@ -149,10 +166,11 @@ public class ControlFrame extends JFrame {
         try {
             int ni = Integer.parseInt(numOfImmortals.getText());
 
-            List<Immortal> il = new LinkedList<Immortal>();
+            List<Immortal> il = new CopyOnWriteArrayList<Immortal>();
+            this.pauseControl = new PauseControl(ni);
 
             for (int i = 0; i < ni; i++) {
-                Immortal i1 = new Immortal("im" + i, il, DEFAULT_IMMORTAL_HEALTH, DEFAULT_DAMAGE_VALUE,ucb);
+                Immortal i1 = new Immortal("im" + i, il, DEFAULT_IMMORTAL_HEALTH, DEFAULT_DAMAGE_VALUE, ucb, pauseControl);
                 il.add(i1);
             }
             return il;
@@ -177,7 +195,11 @@ class TextAreaUpdateReportCallback implements ImmortalUpdateReportCallback{
     
     @Override
     public void processReport(String report) {
-        ta.append(report);
+        // Serialize Swing updates to avoid concurrent-access exceptions
+        // that would otherwise kill the immortal threads and deadlock the pause.
+        synchronized (this) {
+            ta.append(report);
+        }
 
         //move scrollbar to the bottom
         javax.swing.SwingUtilities.invokeLater(new Runnable() {

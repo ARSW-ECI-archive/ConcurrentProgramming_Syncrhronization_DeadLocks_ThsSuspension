@@ -1,0 +1,18 @@
+## Punto 10 — Conclusiones
+
+### ¿Crea condición de carrera eliminar inmortales muertos?
+
+**Sí.** Antes de este cambio, la lista de inmortales era un `LinkedList` (no thread-safe). Todos los inmortales la recorrían concurrentemente para:
+- `immortalsPopulation.size()`
+- `immortalsPopulation.indexOf(this)` (itera la lista)
+- `immortalsPopulation.get(nextFighterIndex)` (itera la lista)
+
+Si mientras tanto otro hilo intentaba eliminar un inmortal muerto (`immortalsPopulation.remove(...)`), el `LinkedList` lanzaba `ConcurrentModificationException` (sus iteradores son *fail-fast*) o corrompía los índices (el tamaño o las posiciones cambiaban a mitad de la iteración → `IndexOutOfBoundsException`, peleas contra índices inexistentes o vivos "fantasma"). Con muchos inmortales (1000+) el problema aparecía con frecuencia y la simulación se volvía inestable.
+
+### Corrección sin sincronización
+
+Se reemplazó la `LinkedList` por `CopyOnWriteArrayList<Immortal>` (colección concurrente, **no bloqueante**):
+- Las **lecturas** (`size`, `get`, `indexOf`) operan sobre un *snapshot* inmutable del array interno, sin bloqueos ni riesgo de `ConcurrentModificationException`.
+- Las **escrituras** (`remove`, `add`) copian el array internamente; son seguras y no bloquean a los lectores.
+
+Así la lista puede reducirse a medida que los inmortales mueren sin volver secuencial el acceso a la misma, manteniendo el rendimiento de la simulación.
