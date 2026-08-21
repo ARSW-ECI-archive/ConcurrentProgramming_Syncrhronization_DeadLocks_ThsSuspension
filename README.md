@@ -2,6 +2,11 @@
 ## Escuela Colombiana de Ingeniería
 ### Arquitecturas de Software – ARSW
 
+## Integrantes Laboratorio 2
+
+- Samuel Castelblanco (encargado de parte II)
+- Ángela Gómez  (encargada de parte I)
+---
 
 #### Ejercicio – programación concurrente, condiciones de carrera y sincronización de hilos. EJERCICIO INDIVIDUAL O EN PAREJAS.
 
